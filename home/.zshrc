@@ -36,6 +36,9 @@ source "$ZINIT_HOME/zinit.zsh"
 alias lg='lazygit'
 alias dotf='cd ~/anvil/dotfiles/ && nvim .'
 
+# Checkpoint alias (self made)
+alias checkpoint='git add -A && git commit -m "checkpoint" && git push'
+
 # ----- Secrets (kept out of the dotfiles repo, chmod 600) -----
 # TODO: Make sure ~/.config/zsh/secrets.zsh is never committed if it contains tokens/API keys.
 [[ -f "$HOME/.config/zsh/secrets.zsh" ]] && source "$HOME/.config/zsh/secrets.zsh"
@@ -75,6 +78,13 @@ if command -v mise >/dev/null 2>&1; then
   eval "$(mise activate zsh)"
 fi
 
+gswf() {
+    local branch
+    branch=$(git branch --sort=-committerdate | fzf --height 40% --layout=reverse --info=inline | sed 's/^[ *]*//')
+    if [ -n "$branch" ]; then
+        git switch "$branch"
+    fi
+}
 
 
 # BEGIN opam configuration
@@ -84,3 +94,73 @@ fi
 # This section can be safely removed at any time if needed.
 [[ ! -r '/Users/iyasin/.opam/opam-init/init.zsh' ]] || source '/Users/iyasin/.opam/opam-init/init.zsh' > /dev/null 2> /dev/null
 # END opam configuration
+#
+#
+#
+webshot() {
+  local chrome=(~/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell(Nn))
+  "${chrome[-1]}" --window-size=1280,800 \
+    --screenshot=/tmp/page.png "$1" &&
+    kitten icat /tmp/page.png
+}
+
+# ----- Terminal Browser -----
+# Clear the previous shortcuts when reloading an existing shell.
+unfunction tb-{open,right,down,tab,ls,draw,local,google,help} 2>/dev/null || true
+
+tb() {
+  emulate -L zsh
+  local -a args=(open)
+  local browser url query port
+  local address='^(https?://|file://|localhost([:/]|$)|([[:alnum:]-]+\.)+([[:alpha:]]{2,}|[0-9]+)([:/?#]|$))'
+  while (( $# )); do
+    case $1 in
+      -s) args=(open --split right); shift ;;
+      open) args=(open); shift ;;
+      tab) args=(new-tab); shift ;;
+      --browser)
+        [[ -n $2 ]] || { print -u2 'Use tb ls to find a browser key'; return 2; }
+        browser=$2
+        args=(new-tab)
+        shift 2 ;;
+      *) break ;;
+    esac
+  done
+  [[ -n $browser ]] && args=(new-tab --browser "$browser")
+  case $1 in
+    help|-h|--help)
+      cat <<'HELP'
+  tb [url or search words]     Open browser in the current pane
+  tb -s [url or search words]  Open a right split
+  tb tab [url or search words] Open a new tab in an existing browser
+  tb draw                      Open Excalidraw
+  tb local [port]              Open localhost (default 3000)
+  tb ls                        List browsers and tabs
+  tb close | quit              Shut down all open browsers
+  tb --browser KEY github.com  Open a tab in a specific browser
+  tb google search words       Force a Google search
+HELP
+      return ;;
+    ls) terminal-browser ls "${@:2}"; return ;;
+    close|quit) terminal-browser shutdown; return ;;
+    draw) url=https://excalidraw.com ;;
+    local)
+      port=${2:-3000}
+      [[ $port == <1-65535> ]] || { print -u2 'Use a port from 1 to 65535'; return 2; }
+      url="http://localhost:$port" ;;
+    google) shift ;;
+    *)
+      if (( $# == 1 )) && [[ ( -f $1 && $1 == *.html ) || $1 =~ $address ]]; then
+        url=$1
+      fi ;;
+  esac
+  if [[ -z $url ]]; then
+    url=https://www.google.com
+    if (( $# )); then
+      query=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote_plus(sys.argv[1]))' "$*") || return
+      url+="/search?q=$query"
+    fi
+  fi
+  [[ $url != -* ]] || { print -u2 'Expected a URL or file path'; return 2; }
+  terminal-browser "${args[@]}" "$url"
+}

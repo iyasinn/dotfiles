@@ -62,7 +62,8 @@ macos-titlebar-style = hidden
 
 # ── Keybinds ──────────────────────────────────────────────────
 # Tabs / windows (tmux owns splits — see tmux.conf)
-keybind = super+t=new_tab
+# Cmd+T sends a dedicated sequence handled by tmux User0.
+keybind = super+t=text:\x1b[9001~
 keybind = super+n=new_window
 
 # Font size

@@ -51,44 +51,25 @@ function M.unique_name(wezterm, state, base)
   return name
 end
 
-function M.protect_startup(wezterm, state, persistent)
+function M.protect_startup(wezterm, state)
   local checked = wezterm.GLOBAL.sessions_recovery_checked or {}
-  local groups, workspaces = {}, {}
+  if checked["local"] then return end
+  local workspaces = {}
   for _, win in ipairs(wezterm.mux.all_windows()) do
-    local managed = false
-    if persistent then
-      for _, tab in ipairs(win:tabs()) do
-        for _, pane in ipairs(tab:panes()) do
-          if pane:get_domain_name() == persistent.name then managed = true end
-        end
+    workspaces[win:get_workspace()] = true
+  end
+  for name in pairs(workspaces) do
+    if state.sessions[name] then
+      local replacement = M.unique_name(wezterm, state, name .. " (current)")
+      wezterm.mux.rename_workspace(name, replacement)
+      local contexts = wezterm.GLOBAL.session_pickers or {}
+      for _, context in pairs(contexts) do
+        if context.workspace == name then context.workspace = replacement end
       end
-    end
-    workspaces[win:get_workspace()] = workspaces[win:get_workspace()] or managed
-  end
-  for name, managed in pairs(workspaces) do
-    local key = managed and ("mux:" .. (persistent.instance or "unknown")) or "local"
-    if not checked[key] then
-      groups[key] = groups[key] or {}
-      groups[key][name] = managed
+      wezterm.GLOBAL.session_pickers = contexts
     end
   end
-  for key, names in pairs(groups) do
-    for name, managed in pairs(names) do
-      local saved = state.sessions[name]
-      local reconnect = managed and persistent.instance and saved
-        and saved.mux_instance == persistent.instance
-      if saved and not reconnect then
-        local replacement = M.unique_name(wezterm, state, name .. " (current)")
-        wezterm.mux.rename_workspace(name, replacement)
-        local contexts = wezterm.GLOBAL.session_pickers or {}
-        for _, context in pairs(contexts) do
-          if context.workspace == name then context.workspace = replacement end
-        end
-        wezterm.GLOBAL.session_pickers = contexts
-      end
-    end
-    checked[key] = true
-  end
+  checked["local"] = true
   wezterm.GLOBAL.sessions_recovery_checked = checked
 end
 
@@ -97,18 +78,18 @@ local function pane_count(tree)
   return 1 + pane_count(tree.right) + pane_count(tree.bottom)
 end
 
-function M.restore(wezterm, engine, state, name, domain)
+function M.restore(wezterm, engine, state, name)
   -- The engine mutates its input and swallows some errors. Restore a copy in
   -- a separate workspace; only publish it under the saved name after checking.
   local snapshot = wezterm.json_parse(wezterm.json_encode(state.sessions[name].snapshot))
   local temporary = M.unique_name(wezterm, state, name .. " (incomplete restore)")
   snapshot.workspace = temporary
-  -- Old local layouts now restore into the background server. Splits inherit
-  -- their parent's domain; tab roots need the same domain explicitly.
+  -- Saved background-server layouts now restore locally. Keep explicit remote
+  -- domains intact, and normalize every pane in the saved tree.
   local function migrate(tree)
     if not tree then return end
-    if domain and (not tree.domain or tree.domain == "local" or tree.domain == "unix") then
-      tree.domain = domain
+    if not tree.domain or tree.domain == "unix" then
+      tree.domain = "local"
     end
     migrate(tree.right)
     migrate(tree.bottom)

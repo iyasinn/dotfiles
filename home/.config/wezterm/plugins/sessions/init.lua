@@ -5,7 +5,6 @@ local art = require("plugins.sessions.art")
 local state_dir = (os.getenv("XDG_STATE_HOME") or (wezterm.home_dir .. "/.local/state")) .. "/wezterm/sessions"
 local state_path = state_dir .. "/index.json"
 local engine
-local persistent = require("plugins.persistent")
 local recovery = require("plugins.sessions.recovery")
 local store = recovery.new(wezterm, state_path)
 
@@ -86,17 +85,13 @@ local function clean_tree(tree)
 end
 
 local function capture(state)
-  local instance = persistent.instance()
-  recovery.protect_startup(wezterm, state, { name = persistent.name, instance = instance })
-  local snapshots, managed = {}, {}
+  recovery.protect_startup(wezterm, state)
+  local snapshots = {}
   for _, win in ipairs(wezterm.mux.all_windows()) do
     local name = win:get_workspace()
     local snapshot = snapshots[name] or { workspace = name, window_states = {} }
     local window_state = { title = win:get_title(), tabs = {} }
     for _, info in ipairs(win:tabs_with_info()) do
-      for _, pane in ipairs(info.tab:panes()) do
-        if pane:get_domain_name() == persistent.name then managed[name] = true end
-      end
       local context = is_picker(info.tab)
       if not context or context.original_tab_state then
         -- Keep the pre-picker layout while the temporary pane is present.
@@ -127,7 +122,7 @@ local function capture(state)
   end
   for name, snapshot in pairs(snapshots) do
     if not (wezterm.GLOBAL.sessions_excluded or {})[name] then
-      state.sessions[name] = { snapshot = snapshot, mux_instance = managed[name] and instance or nil }
+      state.sessions[name] = { snapshot = snapshot }
     end
   end
   return state
@@ -164,14 +159,11 @@ end
 
 local function switch(name, cwd, state)
   if not live()[name] then
-    local domain = persistent.domain()
     local saved = state.sessions[name]
     if saved and saved.snapshot and #saved.snapshot.window_states > 0 then
-      recovery.restore(wezterm, engine, state, name, persistent.name)
+      recovery.restore(wezterm, engine, state, name)
     else
-      -- Assign the workspace after spawning so the client sends the name to
-      -- the server after its remote-window mapping has been established.
-      local _, _, win = wezterm.mux.spawn_window({ domain = domain, cwd = cwd })
+      local _, _, win = wezterm.mux.spawn_window({ domain = { DomainName = "local" }, cwd = cwd })
       win:set_workspace(name)
     end
   end
@@ -304,7 +296,7 @@ function M.open(window, pane)
     local cwd_url = pane:get_current_working_dir()
     local cwd = cwd_url and cwd_url.file_path or wezterm.home_dir
     -- A remote pane's path may not exist on this machine; the picker runs locally.
-    if pane:get_domain_name() ~= "local" and pane:get_domain_name() ~= persistent.name then cwd = wezterm.home_dir end
+    if pane:get_domain_name() ~= "local" then cwd = wezterm.home_dir end
     local context = { directory = directory, cwd = cwd, workspace = window:active_workspace(),
       origin_tab = pane:tab():tab_id(), origin_pane = pane:pane_id(), window_id = window:window_id() }
     write_json(directory .. "/sessions.json", entries(state, context.workspace))
@@ -317,8 +309,7 @@ function M.open(window, pane)
       context.was_zoomed = context.original_tab_state.is_zoomed
       tab:set_zoomed(false)
     else
-      -- The picker must use the GUI socket/IDs, not the server's IDs. A local
-      -- tab avoids mixing temporary local splits into a server-owned pane tree.
+      -- Keep the local picker separate from any remote pane tree.
       context.origin_pane = nil
     end
     local picker_env = art.environment()
@@ -354,24 +345,6 @@ function M.open(window, pane)
   end
 end
 
-function M.detach(window, pane)
-  if pane:get_domain_name() ~= persistent.name then
-    window:toast_notification("Sessions", "This pane is local. Use wezterm connect unix for persistent terminals.", nil, 6000)
-    return
-  end
-  cleanup_pickers()
-  for _ in pairs(pickers()) do
-    window:toast_notification("Sessions", "Close the session picker before detaching.", nil, 6000)
-    return
-  end
-  local ok, err = pcall(function() persist(capture(load())) end)
-  if not ok then
-    window:toast_notification("Sessions", "Could not save layout: " .. tostring(err), nil, 8000)
-    return
-  end
-  window:perform_action(wezterm.action.DetachDomain({ DomainName = persistent.name }), pane)
-end
-
 function M.apply(config)
   engine = require("plugins.resurrect.init").get()
   engine.pane_tree.max_nlines = 1
@@ -389,8 +362,8 @@ function M.apply(config)
     local ok, err = pcall(function() persist(capture(load())) end)
     if not ok then wezterm.log_error("Sessions autosave: " .. tostring(err)) end
   end)
-  table.insert(config.keys, { key = "d", mods = "LEADER", action = wezterm.action_callback(M.detach), desc = "Detach persistent sessions (keep programs running)" })
   table.insert(config.keys, { key = "s", mods = "LEADER", action = wezterm.action_callback(M.open), desc = "Open session picker" })
+  table.insert(config.keys, { key = "s", mods = "CMD", action = wezterm.action_callback(M.open), desc = "Open session picker" })
 end
 
 return M

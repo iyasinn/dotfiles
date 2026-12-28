@@ -3,39 +3,20 @@
 Plugin switches live in `plugins/init.lua`. Change a switch, then press
 `Cmd+Shift+R` to reload the configuration.
 
-## Persistent sessions
+## Sessions
 
-WezTerm now connects to a local background mux server automatically. It starts
-on demand; no login service is installed. The GUI settings live in
-`plugins/persistent.lua`; the lightweight server config is `mux-server.lua`.
-The socket and server-instance marker live in `$XDG_STATE_HOME/wezterm`
-(default `~/.local/state/wezterm`).
+WezTerm runs terminals locally in the GUI. No separate background mux server
+is started or reconnected. Quitting WezTerm ends its running terminals.
 
-The server removes inherited `NO_COLOR` at startup so interactive apps can use
-colors even if the server was launched by an automation tool. This requires a
-server restart to affect future shells; reloading the GUI does not change the
-running server's environment. In an existing shell, run `unset NO_COLOR`, then
-relaunch the affected app. Do not stop the server while it has work to preserve.
+- **Session picker:** `Ctrl+A`, then `s` switches between named workspaces,
+  creates sessions, and restores saved layouts.
+- **New window:** `Cmd+N` creates a local window in the current session.
+- **Save and restore:** layouts autosave while WezTerm runs. After restarting,
+  select a saved session in the picker to restore its windows, tabs, splits,
+  and working directories with fresh shells.
 
-- **Start/reconnect:** open WezTerm normally, or run `wezterm connect unix`.
-- **Session picker:** `Ctrl+A`, then `s` accesses the same named sessions from every
-  normal window. A session can contain multiple windows, tabs, and splits.
-- **Quit:** `Cmd+Q` closes the GUI after confirmation. Server-owned sessions and
-  their running programs remain available when you reopen WezTerm.
-- **Detach safely:** `Ctrl+A`, then `d`. This disconnects all windows in the
-  persistent domain while leaving their programs running. Close the picker first.
-- **New window:** `Cmd+N` creates a window in the current session. Tabs and splits follow the
-  current pane's domain.
-- **End work:** close tabs/panes or delete a session; these still terminate programs.
-- **Existing terminals:** a config reload cannot migrate old GUI-owned processes.
-  Use `Cmd+N` for new work in the shared server; keep old terminals until you finish them.
-- **Reboot/server failure:** running processes stop. Use the saved-layout picker to
-  restore fresh shells afterward. Session switching/GUI restarts while the server
-  lives reconnect to existing programs instead.
-
-The picker opens in a temporary tab in the current window when used from a mux terminal. This
-keeps its UI and CLI pane IDs on the GUI side and avoids changing server splits.
-Existing local terminals retain the original zoomed-pane picker.
+The picker uses a zoomed temporary split for local terminals and a temporary
+local tab when opened from a remote domain.
 
 ## Enabled plugins and dependencies
 
@@ -57,8 +38,7 @@ Do not remove the Resurrect checkout while Sessions is enabled.
 
 | Feature | Shortcut | Action |
 | --- | --- | --- |
-| Sessions | `Ctrl+A`, then `s` | Open the session picker |
-| Persistence | `Ctrl+A`, then `d` | Detach without stopping programs |
+| Sessions | `Cmd+S` or `Ctrl+A`, then `s` | Open the session picker |
 | Picker | `Enter` | Open, restore, or create the selected session |
 | Picker | `Ctrl+T` | Toggle the session preview on the right |
 | Picker | `Ctrl+N` / `Ctrl+P` | Move to the next / previous session |
@@ -83,7 +63,7 @@ rename and delete operations persist their changes immediately.
 
 Saved state includes session names, windows, tabs, splits, and working
 directories. Switching between live sessions preserves their running programs.
-Restoring after the mux server stops rebuilds the layout with fresh shells: it does not
+Restoring after WezTerm exits rebuilds the layout with fresh shells: it does not
 resume programs, recover unsaved editor content, or restore terminal scrollback.
 Shell history is managed separately by your shell.
 
@@ -91,9 +71,8 @@ State is stored as plaintext JSON at
 `$XDG_STATE_HOME/wezterm/sessions/index.json`, defaulting to
 `~/.local/state/wezterm/sessions/index.json`. Each save atomically replaces the
 latest state, with a 2 MiB limit. Corrupt state stops saving instead of
-resetting. Fresh-server/startup name collisions preserve live work under a `(current)` name;
-select the original name to restore its saved layout. Reconnecting to the same
-server preserves workspace names. Incomplete restores do not
+resetting. Startup name collisions preserve live work under a `(current)` name;
+select the original name to restore its saved layout. Incomplete restores do not
 overwrite the original save. Changes since the last
 successful save can be lost after an unexpected quit.
 

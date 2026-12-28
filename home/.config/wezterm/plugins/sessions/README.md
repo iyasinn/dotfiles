@@ -1,11 +1,11 @@
 # Sessions
 
-A WezTerm session manager for the local background mux server with a minimal fzf interface. Requires Python 3,
+A WezTerm session manager for local workspaces with a minimal fzf interface. Requires Python 3,
 fzf 0.74 or newer, and the existing `plugins.resurrect` layout engine.
 
 The picker opens in a compact centered box with a bordered search field.
-For mux terminals, it uses a temporary tab in the current window; for old local terminals,
-it uses a zoomed temporary split. Its
+For local terminals, it uses a zoomed temporary split; for remote terminals,
+it uses a temporary local tab in the current window. Its
 height follows the session count (up to six visible rows, then scrolling).
 Rename and delete prompts use the same centered styling. Artwork is enabled in this nightly configuration. Set `enabled = false` in
 `art.lua` to use plain text if native image-rendering errors recur.
@@ -53,11 +53,9 @@ scrollback, or restart any sessions. Disabling artwork prevents new picker image
 output; it cannot repair an image already retained by the running GUI.
 
 - **Ctrl-A, S:** open the picker.
-- **Ctrl-A, D:** detach the persistent mux domain without stopping its programs.
-  Close the picker first; local-only panes cannot be detached.
 - **Enter:** switch to the highlighted session, restore a saved one, or create
   the explicitly labeled new session. New sessions start in the originating
-  pane's directory. Local mux panes retain their directory; other remote domains use the local home directory.
+  pane's directory. Local panes retain their directory; remote domains use the local home directory.
 - **Ctrl-T:** toggle the bordered session preview on the right. It starts off;
   optional artwork stays above the picker. Search and selection survive toggling.
 - **Ctrl-N / Ctrl-P:** move to the next / previous session.
@@ -81,17 +79,15 @@ exact existing name gets an explicit Create row below matching sessions. Session
 names are case-sensitive, may contain spaces and punctuation, and are limited
 to 120 UTF-8 bytes. Names are JSON keys, never filenames or shell commands.
 
-Sessions are WezTerm workspaces, shared by all normal windows through the same
-mux server and session picker. `Cmd+N` adds a window to the current session.
-`Cmd+Q` closes the GUI after confirmation while server-owned sessions keep running.
+Sessions are WezTerm workspaces in the running GUI. `Cmd+N` adds a window to the current session.
+`Cmd+Q` closes WezTerm after confirmation and ends its running terminals.
 Switching preserves live processes. Layouts
 are autosaved on status updates with a 15-second interval while WezTerm is running,
 and when opening the picker or switching sessions. Rename and delete operations
 persist their changes immediately.
-After restarting the GUI, reconnect with `wezterm connect unix` (also the default
-on normal launch) to resume server-owned processes. After a reboot or server
-failure, select a saved session in the picker to restore its windows, tabs,
-splits, and directories into the new server. Restore starts fresh shells; it does
+After restarting WezTerm, select a saved session in the picker to restore its
+windows, tabs, splits, and directories locally. Existing layouts saved from the
+old background server also restore locally. Restore starts fresh shells; it does
 not restart prior commands or restore process memory, scrollback, or unsaved editor
 content. Shell history is managed separately by your shell. The latest
 changes can be lost if WezTerm exits before the next save. Missing directories
@@ -102,14 +98,11 @@ State lives at `$XDG_STATE_HOME/wezterm/sessions/index.json`, defaulting to
 and are capped at 2 MiB; oversized saves are rejected without replacing the
 previous state. An unreadable file stops saving instead of resetting state.
 
-On the first capture of a fresh server or local GUI session,
+On the first capture of a fresh GUI session,
 a running workspace that shares a saved name is renamed to `name (current)`
 (with a numeric suffix if needed). Its running programs stay intact. Select the
 original name in the picker to restore the saved layout. This prevents a fresh
 `default` workspace from replacing the previous layout before you can restore it.
-Snapshots record the server-instance token. Reconnecting to that same server
-preserves names and running programs; a new server is treated as a fresh start.
-Local terminals retain the original collision protection.
 
 Restores use a copy in a separate workspace and verify window, tab, and pane
 counts before assigning the saved name. Incomplete restores retain an
@@ -118,9 +111,6 @@ workspaces before retrying; the original saved layout remains available.
 While the picker is open, snapshots retain the original tab layout. Closing the
 picker removes its temporary pane and restores focus and the previous zoom state. Existing Resurrect save
 files are left intact; they are not imported into this manager.
-
-The GUI owns the picker and layout snapshots. The mux server runs a separate
-minimal config, so it never starts picker timers or GUI plugins.
 
 The manager uses Resurrect's layout capture/restore functions without its
 separate setup, autosave, or keybindings. Keep `sessions = true` and

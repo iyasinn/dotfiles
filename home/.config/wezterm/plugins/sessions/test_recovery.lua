@@ -45,29 +45,14 @@ return function(real, directory)
     recovery.protect_startup(wezterm, saved)
     assert(windows[1].name == "default (current)", "reload must not rename again")
   end)
-  test("reconnecting to the same mux instance preserves workspace names", function()
+  test("saved server layout is protected on local startup", function()
     wezterm.GLOBAL.sessions_recovery_checked = {}
     local saved = state(2)
     saved.sessions.default.mux_instance = "server-1"
-    windows = { window("default", 2, "unix") }
-    recovery.protect_startup(wezterm, saved, { name = "unix", instance = "server-1" })
-    assert(windows[1].name == "default")
-  end)
-  test("a restarted server cannot overwrite the previous layout", function()
-    wezterm.GLOBAL.sessions_recovery_checked = {}
-    local saved = state(2)
-    saved.sessions.default.mux_instance = "server-1"
-    windows = { window("default", 1, "unix") }
-    recovery.protect_startup(wezterm, saved, { name = "unix", instance = "server-2" })
+    windows = { window("default", 1) }
+    recovery.protect_startup(wezterm, saved)
     assert(windows[1].name == "default (current)")
     assert(saved.sessions.default.snapshot.window_states[1].tabs[1].pane_tree.right)
-  end)
-  test("attaching after local startup still checks mux identity", function()
-    wezterm.GLOBAL.sessions_recovery_checked = { ["local"] = true }
-    local saved = state(2)
-    windows = { window("default", 1, "unix") }
-    recovery.protect_startup(wezterm, saved, { name = "unix", instance = "server-3" })
-    assert(windows[1].name == "default (current)")
   end)
   test("partial restore remains excluded and original stays unchanged", function()
     local saved = state(2)
@@ -88,16 +73,16 @@ return function(real, directory)
     assert(windows[#windows].name == "default")
     assert(not wezterm.GLOBAL.sessions_excluded.default)
   end)
-  test("legacy local tab domains migrate to the server without changing the saved copy", function()
+  test("saved server domains restore locally without changing the saved copy", function()
     local saved = state(2)
-    saved.sessions.default.snapshot.window_states[1].tabs[1].pane_tree.domain = "local"
+    saved.sessions.default.snapshot.window_states[1].tabs[1].pane_tree.domain = "unix"
     local engine = { workspace_state = { restore_workspace = function(s)
       local tree = s.window_states[1].tabs[1].pane_tree
-      assert(tree.domain == "unix" and tree.right.domain == "unix")
-      windows[#windows + 1] = window(s.workspace, 2, "unix")
+      assert(tree.domain == "local" and tree.right.domain == "local")
+      windows[#windows + 1] = window(s.workspace, 2)
     end } }
-    recovery.restore(wezterm, engine, saved, "default", "unix")
-    assert(saved.sessions.default.snapshot.window_states[1].tabs[1].pane_tree.domain == "local")
+    recovery.restore(wezterm, engine, saved, "default")
+    assert(saved.sessions.default.snapshot.window_states[1].tabs[1].pane_tree.domain == "unix")
   end)
   local path = directory .. "/index.json"
   local store = recovery.new(wezterm, path)
